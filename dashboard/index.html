@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HelioFarm — Live Telemetry (Simulated)</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#0b1220;color:#e6edf3;margin:0;padding:24px}
+  h1{font-size:22px;margin:0 0 4px} .sub{color:#8b98a9;margin-bottom:20px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+  .card{background:#131c2e;border:1px solid #22304a;border-radius:12px;padding:16px}
+  .label{color:#8b98a9;font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+  .value{font-size:30px;font-weight:700;margin-top:6px}
+  .bar{height:8px;background:#22304a;border-radius:4px;margin-top:10px;overflow:hidden}
+  .fill{height:100%;background:#2ea043;transition:width .4s}
+  canvas{width:100%;background:#131c2e;border:1px solid #22304a;border-radius:12px;margin-top:14px}
+  button{background:#2ea043;color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:15px;cursor:pointer;margin-top:14px}
+</style>
+</head>
+<body>
+<h1>🌱 HelioFarm Telemetry</h1>
+<div class="sub">Autonomous solar-tracking irrigation node — live digital-twin simulation in your browser (same model as <code>simulator/heliofarm_sim.py</code>)</div>
+<div class="grid">
+  <div class="card"><div class="label">Simulated time</div><div class="value" id="clock">--:--</div></div>
+  <div class="card"><div class="label">Panel power</div><div class="value" id="power">0 W</div></div>
+  <div class="card"><div class="label">Panel angle</div><div class="value" id="angle">0°</div></div>
+  <div class="card"><div class="label">Battery SoC</div><div class="value" id="soc">--%</div><div class="bar"><div class="fill" id="socbar"></div></div></div>
+  <div class="card"><div class="label">Soil moisture</div><div class="value" id="soil">--%</div><div class="bar"><div class="fill" id="soilbar" style="background:#d29922"></div></div></div>
+  <div class="card"><div class="label">Pump</div><div class="value" id="pump">OFF</div></div>
+</div>
+<canvas id="chart" width="960" height="260"></canvas>
+<button id="toggle">Pause</button>
+<script>
+// Same constants/model as the Python digital twin.
+const SUNRISE=6, SUNSET=18.5, PANEL_W=20, BATT_WH=84, IDLE_W=0.6, PUMP_W=12;
+const DRY=30, WET=55, MAX_PUMP_MIN=20, MIN_SOC=0.20;
+let hour=5.5, batt=BATT_WH*0.55, soil=42, angle=-60, pump=false, pumpMin=0, running=true;
+const hist=[];
+const sunF=h=>(h<=SUNRISE||h>=SUNSET)?0:Math.sin(Math.PI*(h-SUNRISE)/(SUNSET-SUNRISE));
+const sunAz=h=>h<=SUNRISE?-60:h>=SUNSET?60:-60+120*(h-SUNRISE)/(SUNSET-SUNRISE);
+function step(){
+  const dt=5/60; // 5 simulated minutes per tick
+  const target=sunAz(hour);
+  if(Math.abs(target-angle)>4) angle+=Math.max(-6,Math.min(6,target-angle));
+  const power=Math.max(0,PANEL_W*sunF(hour)*Math.cos((target-angle)*Math.PI/180));
+  const soc=batt/BATT_WH;
+  if(!pump){ if(soil<DRY&&soc>MIN_SOC){pump=true;pumpMin=0;} }
+  else{ pumpMin+=5; if(soil>=WET||pumpMin>=MAX_PUMP_MIN||soc<=MIN_SOC) pump=false; }
+  soil=Math.max(5,Math.min(95,soil-2.2*sunF(hour)*dt+(pump?45*dt:0)));
+  batt=Math.max(0,Math.min(BATT_WH,batt+(power-IDLE_W-(pump?PUMP_W:0))*dt));
+  hour=(hour+dt)%24;
+  hist.push({hour,power,soil}); if(hist.length>288)hist.shift();
+  const hh=String(Math.floor(hour)).padStart(2,'0'), mm=String(Math.floor((hour%1)*60)).padStart(2,'0');
+  clock.textContent=hh+':'+mm;
+  document.getElementById('power').textContent=power.toFixed(1)+' W';
+  document.getElementById('angle').textContent=angle.toFixed(0)+'°';
+  document.getElementById('soc').textContent=(100*batt/BATT_WH).toFixed(0)+'%';
+  document.getElementById('socbar').style.width=(100*batt/BATT_WH)+'%';
+  document.getElementById('soil').textContent=soil.toFixed(0)+'%';
+  document.getElementById('soilbar').style.width=soil+'%';
+  const p=document.getElementById('pump'); p.textContent=pump?'ON 💧':'OFF';
+  p.style.color=pump?'#58a6ff':'#e6edf3';
+  draw();
+}
+function draw(){
+  const c=document.getElementById('chart'),x=c.getContext('2d');
+  x.clearRect(0,0,c.width,c.height);
+  const line=(get,max,color)=>{x.strokeStyle=color;x.lineWidth=2;x.beginPath();
+    hist.forEach((r,i)=>{const px=i/(287)*c.width,py=c.height-10-(get(r)/max)*(c.height-30);
+      i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();};
+  line(r=>r.power,22,'#f0b429'); line(r=>r.soil,100,'#58a6ff');
+  x.fillStyle='#8b98a9';x.font='13px system-ui';
+  x.fillText('Panel power (amber) · Soil moisture (blue)',12,20);
+}
+const clock=document.getElementById('clock');
+setInterval(()=>{if(running)step();},250);
+document.getElementById('toggle').onclick=e=>{running=!running;e.target.textContent=running?'Pause':'Resume';};
+step();
+</script>
+</body>
+</html>
