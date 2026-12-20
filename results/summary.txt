@@ -1,0 +1,11 @@
+HelioFarm digital-twin — 24 h simulation summary
+================================================
+Panel: 20 W, single-axis tracker vs fixed mount
+Energy harvested (tracked): 159.0 Wh
+Energy harvested (fixed)  : 143.2 Wh
+Tracker gain              : 11.0 %
+Irrigation events         : 1
+Pump run time             : 20 min
+Battery SoC start/end     : 55% -> 96.1%
+Battery SoC minimum       : 50.6%
+Soil moisture end of day  : 39.5%
